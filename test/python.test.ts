@@ -5,6 +5,62 @@ import { workspace } from "./workspace.js";
 
 const src = outdent({ trimTrailingNewline: false });
 
+test("python: reach finds a guard in an if condition and a direct return", () => {
+  const host = workspace({
+    "/sample.py": src`
+      def guard(x):
+          return x > 0
+
+      def accept(x):
+          if guard(x):
+              return x
+          return None
+
+      def plain(x):
+          return guard(x)
+    `,
+  });
+
+  for (const entry of ["plain", "accept"]) {
+    const result = host.run(`calldiff reach -e ${entry} --to guard`);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(src`
+      ${entry}(x)
+      └─ guard(x)
+    `);
+  }
+});
+
+test("python: condition calls precede their branches and skip lambda bodies", () => {
+  const host = workspace({
+    "/conditions.py": src`
+      def choose(x):
+          if not valid(x):
+              reject()
+          elif ready(x, lambda: hidden()):
+              accept()
+          else:
+              wait()
+      def valid(x): pass
+      def ready(x, callback): pass
+    `,
+  });
+
+  const result = host.run("calldiff tree -e choose");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain(src`
+    choose(x)
+    ├─ valid(x)
+    ├─ if not valid(x)
+       └─ reject()
+    ├─ ready(x, callback)
+    ├─ elif ready(x, lambda: hidden())
+       └─ accept()
+    └─ else
+       └─ wait()
+  `);
+});
+
 test("python: refactors calls into a helper with if/else", () => {
   const host = workspace();
   const from = host.commit("before", {
