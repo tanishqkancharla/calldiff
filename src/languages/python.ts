@@ -139,6 +139,8 @@ function collectStatements(
             c.type !== "elif_clause",
         ) ?? null;
       const cond = condNode ? collapseWs(condNode.text) : "";
+      // The condition runs before its body, so its calls precede the branch.
+      if (condNode) walk(condNode);
       steps.push({
         type: "branch",
         key: cond ? `if:${cond}` : "if",
@@ -152,6 +154,7 @@ function collectStatements(
           const elifCond =
             namedChildren(clause).find((c) => c.type !== "block") ?? null;
           const text = elifCond ? collapseWs(elifCond.text) : "";
+          if (elifCond) walk(elifCond);
           steps.push({
             type: "branch",
             key: text ? `else-if:${text}` : "else-if",
